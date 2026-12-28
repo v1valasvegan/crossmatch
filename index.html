@@ -8,9 +8,15 @@ nav button{background:transparent;border-radius:24px;flex:1;color:#30475c}
 nav button[aria-pressed=true]{background:#183b59;color:white}
 header small{color:#b5d2e6}aside{font-weight:600}small{font-weight:400}
 @media(max-width:360px){section{padding:8px}div button{font-size:13px;padding:5px 3px}}
+main{padding-bottom:calc(130px + env(safe-area-inset-bottom))}
+nav{display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:22px;bottom:max(8px,env(safe-area-inset-bottom))}nav button{min-height:42px}
+nav button[aria-pressed=true]{background:#215d85}
+fieldset{margin:12px 0 0;min-width:0;padding:8px;border:1px solid #ffffff38;border-radius:12px;background:#10243555}
+legend{padding:0 5px;font-weight:650;color:#e4f3ff}fieldset.active{border-color:#66e1bf;background:#0c524852}
+.extra{color:#bdeaff;background:#10273899}label{display:block;margin:12px 0}input{width:100%;font:16px system-ui;padding:12px;border-radius:9px;color:white;background:#102332;border:1px solid #8fb8cc;margin-top:6px}button:disabled{opacity:.45;cursor:default}
 </style>
 <main><header><i>CM</i><aside>CrossMatch<small>Прототип · выбор не сохраняется</small></aside></header><section></section></main>
-<nav aria-label="Сравнение справочников"><button onclick="switchTo(true)">27 тематик</button><button onclick="switchTo(false)">34 тематики</button></nav>
+<nav aria-label="Сравнение справочников"><button id="grouped" onclick="layout(true)">По группам</button><button id="alpha" onclick="layout(false)">По алфавиту</button><button id="compact" onclick="switchTo(true)">27 тематик</button><button id="full" onclick="switchTo(false)">34 тематики</button></nav>
 <script>
 const full={
 'Бизнес, финансы и право':['Бизнес и продажи','Криптовалюты','Маркетинг и реклама','Недвижимость','Право и налоги','Финансы и инвестиции'],
@@ -38,32 +44,55 @@ const icons={
  'Автомобили и транспорт':'🚗','Путешествия и туризм':'✈️','Видеоигры':'🎮','Кино и сериалы':'🎬','Юмор и развлечения':'😂'};
 const url=new URL(location.href);
 let short=url.searchParams.get('variant')==='27',pick='',original='',merged='',done=false,other=false,group='',topics;
+let grouped=url.searchParams.get('layout')!=='alpha',custom='';
+function updateURL(){
+ url.searchParams.set('layout',grouped?'groups':'alpha');url.searchParams.set('variant',short?'27':'34');
+ if(url.protocol!=='file:')history.replaceState(null,'',url)
+}
+function layout(next){
+ if(grouped===next)return;
+ grouped=next;if(grouped&&!group)other=false;updateURL();render()
+}
 function switchTo(next){
  if(short===next)return;
- short=next;url.searchParams.set('variant',short?'27':'34');if(url.protocol!=='file:')history.replaceState(null,'',url);
+ short=next;updateURL();
  pick=short?(merged||compactName[original]||original):original;done=false;render()
 }
 onkeydown=e=>{if(e.target.matches('input,textarea,[contenteditable]'))return;if(['ArrowLeft','ArrowRight'].includes(e.key))switchTo(e.key==='ArrowLeft')};
 function render(){
  const groups=short?compact:full;
  topics=Object.values(groups).flat().sort((a,b)=>a.replace('IT','ИТ').localeCompare(b.replace('IT','ИТ'),'ru'));
- document.querySelectorAll('nav button').forEach((button,i)=>button.setAttribute('aria-pressed',short===(i===0)));
+ for(const [id,state] of Object.entries({grouped,alpha:!grouped,compact:short,full:!short}))document.getElementById(id).setAttribute('aria-pressed',state);
  const near=other?(groups[group]||[]):(Object.values(groups).find(g=>g.includes(pick))||[]).filter(t=>t!==pick);
- let text='<b>О чём ваш канал?</b>Нажмите на тему, чтобы увидеть, с кем возможен обмен. Выбор можно изменить.';
- if(pick)text=`<b>${done?'Выбор подтверждён':'Ваша тема'}: ${pick}</b>В первую очередь предложим каналы этой тематики.<p><strong>Также возможны:</strong> ${near.join(' · ')}.</p>`;
- if(other)text=group?`<b>${done?'Выбор подтверждён':'Другое'}: ${group}</b>Возможные партнёры: ${near.join(' · ')}.`:'<b>Другое</b>Выберите ближайшее направление.';
+ const entries=Object.entries(groups);
+ const current=group||entries.find(([,items])=>items.includes(pick))?.[0];
+ const hint=grouped?'Нет вашей темы? Нажмите «Другое» в подходящей группе и впишите свою тему.':'Нет вашей темы? Нажмите «Другое» в конце списка, выберите группу и впишите свою тему.';
+ let text=`<b>О чём ваш канал?</b>Обмен возможен <strong>только внутри одной группы</strong>. Каналы вашей тематики получат приоритет.<p>${hint}</p>`;
+ if(pick)text=`<b>${done?'Выбор подтверждён':'Ваша тема'}: ${pick}</b>Обмен возможен только в группе «${current}».<p><strong>Смежные темы:</strong> ${near.join(' · ')}.</p>`;
+ if(other)text=group?`<b>${done?'Выбор подтверждён: <span id="customName"></span>':'Своя тема'}</b>Обмен возможен только в группе «${group}».<p><strong>Темы партнёров:</strong> ${near.join(' · ')}.</p>`:'<b>Другое</b>Выберите ближайшую группу. Обмен возможен только с её каналами.';
  const alternatives=Object.keys(compactName).filter(t=>compactName[t]===merged);
  if(!short&&merged)text=`<b>Вместо «${merged}» выберите:</b>${alternatives.join(' · ')}`;
  let html=`<article aria-live="polite">${text}</article>`;
  if(done)html+='<button class="action" onclick="selectTopic(-1)">Выбрать заново</button>';
  else {
- if(pick||group)html+='<button class="action" onclick="finish()">Подтвердить выбор</button>';
- const items=other?Object.keys(groups):topics;
- html+='<div>'+items.map((t,i)=>{const cls=t===(other?group:pick)?'chosen':near.includes(t)?'near':'';return `<button class="${cls}" onclick="selectTopic(${i})">${cls==='chosen'?'✓ ':cls?'● ':other?'':icons[t]+' '}${t}</button>`}).join('')+`<button onclick="selectTopic(${other?-1:-2})">${other?'← К темам':'＋ Другое'}</button></div>`;
+ const key=t=>{const cls=t===pick?'chosen':near.includes(t)?'near':'';return `<button class="${cls}" onclick="selectTopic(${topics.indexOf(t)})">${cls==='chosen'?'✓ ':cls?'● ':icons[t]+' '}${t}</button>`};
+ if(group){
+ html+=`<label>Тематика вашего канала<input id="topic" placeholder="Например, аквариумистика" oninput="custom=this.value;document.getElementById('confirm').disabled=!custom.trim()" onkeydown="if(event.key==='Enter'&&custom.trim())finish()"></label><button id="confirm" class="action" onclick="finish()" ${custom.trim()?'':'disabled'}>Подтвердить выбор</button><button class="action" onclick="selectTopic(${grouped?-1:-2})">← Изменить группу</button>`;
+ }else if(other){
+ html+='<div>'+entries.map(([name],i)=>`<button onclick="chooseGroup(${i})">${name}</button>`).join('')+'<button onclick="selectTopic(-1)">← К темам</button></div>';
+ }else{
+ if(pick)html+='<button class="action" onclick="finish()">Подтвердить выбор</button>';
+ if(grouped)html+=entries.map(([name,items],i)=>`<fieldset class="${current===name?'active':''}"><legend>${name}</legend><div>${topics.filter(t=>items.includes(t)).map(key).join('')}<button class="extra" onclick="chooseGroup(${i})">＋ Другое</button></div></fieldset>`).join('');
+ else html+='<div>'+topics.map(key).join('')+'<button class="extra" onclick="selectTopic(-2)">＋ Другое</button></div>';
  }
- document.querySelector('section').innerHTML=html;scrollTo(0,0)
+ }
+ document.querySelector('section').innerHTML=html;
+ if(group){if(done)document.getElementById('customName').textContent=custom.trim();else document.getElementById('topic').value=custom}
+ scrollTo(0,0)
 }
+function chooseGroup(i){other=true;done=false;original=merged=pick='';group=Object.keys(full)[i];render()}
 function selectTopic(i){
+ if(done||i>=0)custom='';
  done=false;
  if(i<0){other=i===-2;pick=original=merged=group=''}
  else if(other)group=Object.keys(full)[i];
